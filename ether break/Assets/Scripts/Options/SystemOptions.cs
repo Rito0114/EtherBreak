@@ -12,7 +12,7 @@ namespace EtherBreak.Options
     {
         public const float MinFov = 60f;
         public const float MaxFov = 120f;
-        public const float DefaultFov = 120f;
+        public const float DefaultFov = 60f;
 
         public const float MinVolume = 0f;
         public const float MaxVolume = 1f;
@@ -34,7 +34,7 @@ namespace EtherBreak.Options
         // 시네머신 입력축의 원래 Gain. 감도 배율을 반복 적용해도 값이 누적되지 않게 보관한다.
         static readonly Dictionary<CinemachineInputAxisController.Reader, float> BaseGains = new();
 
-        /// <summary>화면 시야각(도). 60~120, 기본 120.</summary>
+        /// <summary>화면 시야각(도). 60~120, 기본 60.</summary>
         public static float Fov
         {
             get { EnsureLoaded(); return _fov; }
