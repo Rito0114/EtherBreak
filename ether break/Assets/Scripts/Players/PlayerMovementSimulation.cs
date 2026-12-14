@@ -19,7 +19,10 @@ namespace EtherBreak.Players
         public static Vector3 Step(ref PlayerState state, in PlayerInputCommand command,
                                    PlayerMovementSettings settings, float deltaTime, bool grounded)
         {
-            Vector2 input = command.Move;
+            // 공격 중에는 제자리에 멈추고 이동 입력으로 돌지도 않는다
+            // (공격 중 회전은 PlayerCombatSimulation이 다음 타 시작 직후에만 제한적으로 허용)
+            bool attacking = state.IsAttacking;
+            Vector2 input = attacking ? Vector2.zero : command.Move;
             if (input.sqrMagnitude > 1f)
                 input.Normalize();
 
@@ -29,10 +32,17 @@ namespace EtherBreak.Players
             Vector2 targetVelocity = hasInput ? input.normalized * (maxSpeed * input.magnitude) : Vector2.zero;
 
             var planarVelocity = new Vector2(state.VelX, state.VelZ);
-            float rate = targetVelocity.sqrMagnitude > planarVelocity.sqrMagnitude
-                ? settings.Acceleration
-                : settings.Deceleration;
-            planarVelocity = Vector2.MoveTowards(planarVelocity, targetVelocity, rate * deltaTime);
+            if (attacking)
+            {
+                planarVelocity = Vector2.zero;
+            }
+            else
+            {
+                float rate = targetVelocity.sqrMagnitude > planarVelocity.sqrMagnitude
+                    ? settings.Acceleration
+                    : settings.Deceleration;
+                planarVelocity = Vector2.MoveTowards(planarVelocity, targetVelocity, rate * deltaTime);
+            }
 
             // 바라보는 방향: 입력 방향으로 일정 속도로 회전 (앞만 보는 Walk/Run 애니메이션에 맞춤)
             if (hasInput)

@@ -7,7 +7,7 @@ namespace EtherBreak.Players
     /// <summary>
     /// 내가 조작하는 플레이어.
     /// 1) 고정 틱(NetConfig.TickRate)마다 입력을 PlayerInputCommand로 만들고
-    /// 2) 서버와 같은 규칙(PlayerMovementSimulation)으로 미리 움직여 본 뒤(예측)
+    /// 2) 서버와 같은 규칙(PlayerCombatSimulation → PlayerMovementSimulation)으로 미리 움직여 본 뒤(예측)
     /// 3) 입력과 결과를 기록해 두고 네트워크 계층(IPlayerCommandSink)에 넘긴다.
     /// 서버 상태가 오면 ApplyServerState로 예측을 맞춘다. 화면에는 틱 사이를 보간해서 그린다.
     /// </summary>
@@ -19,6 +19,8 @@ namespace EtherBreak.Players
         const int HistorySize = 64;
 
         [SerializeField] PlayerMovementSettings _settings = new PlayerMovementSettings();
+
+        [SerializeField] PlayerCombatSettings _combat = new PlayerCombatSettings();
 
         [Tooltip("틱 사이를 보간해서 그릴 모델 (자식 오브젝트)")]
         [SerializeField] Transform _visual;
@@ -43,8 +45,10 @@ namespace EtherBreak.Players
         PlayerState _current;
         uint _tick;
         float _accumulator;
+        bool _attackPressed;
 
         public PlayerMovementSettings Settings => _settings;
+        public PlayerCombatSettings Combat => _combat;
         public PlayerState CurrentState => _current;
         public uint CurrentTick => _tick;
 
@@ -69,6 +73,10 @@ namespace EtherBreak.Players
 
         void Update()
         {
+            // 클릭은 한 틱(33ms)보다 짧을 수 있어, 눌린 것을 기억해 두었다가 다음 틱에 넣는다
+            if (_input.AttackPressedThisFrame)
+                _attackPressed = true;
+
             _accumulator += Time.deltaTime;
 
             int steps = 0;
@@ -113,18 +121,26 @@ namespace EtherBreak.Players
 
             Vector3 world = Quaternion.Euler(0f, cameraYaw, 0f) * new Vector3(raw.x, 0f, raw.y);
 
+            byte buttons = 0;
+            if (_input.Sprint)
+                buttons |= PlayerInputCommand.ButtonSprint;
+            if (_attackPressed)
+                buttons |= PlayerInputCommand.ButtonAttack;
+            _attackPressed = false; // 한 번 누른 공격은 한 틱에만 넣는다
+
             return new PlayerInputCommand
             {
                 Tick = tick,
                 MoveX = world.x,
                 MoveZ = world.z,
-                Buttons = _input.Sprint ? PlayerInputCommand.ButtonSprint : (byte)0,
+                Buttons = buttons,
             };
         }
 
         /// <summary>입력 하나를 적용하고 충돌(지형·벽)은 CharacterController로 처리한다.</summary>
         PlayerState Simulate(PlayerState state, in PlayerInputCommand command)
         {
+            PlayerCombatSimulation.Step(ref state, command, _combat);
             Vector3 delta = PlayerMovementSimulation.Step(ref state, command, _settings,
                                                           NetConfig.TickDelta, _controller.isGrounded);
             _controller.Move(delta);
@@ -144,7 +160,10 @@ namespace EtherBreak.Players
             }
 
             if (_animationDriver != null)
+            {
                 _animationDriver.SetPlanarSpeed(Mathf.Lerp(_previous.PlanarSpeed, _current.PlanarSpeed, alpha));
+                _animationDriver.SetCombo(_current.ComboStep, _current.ComboTick);
+            }
         }
 
         /// <summary>
@@ -165,7 +184,9 @@ namespace EtherBreak.Players
             PlayerState predicted = _stateHistory[slot];
             float tolerance = _reconcileTolerance * _reconcileTolerance;
             if (predicted.Tick == serverState.Tick &&
-                (predicted.Position - serverState.Position).sqrMagnitude <= tolerance)
+                (predicted.Position - serverState.Position).sqrMagnitude <= tolerance &&
+                predicted.ComboStep == serverState.ComboStep &&
+                predicted.ComboTick == serverState.ComboTick)
                 return; // 예측이 맞았다
 
             PlayerState state = serverState;
