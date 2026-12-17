@@ -4,7 +4,7 @@ public class SimpleMaterialCycler : MonoBehaviour
 {
     [Header("Target")]
     public Renderer target;
-    [Tooltip("-1 = заменить во всех слотах, иначе индекс слота")]
+    [Tooltip("-1 = apply to all material slots, or specify a single slot index")]
     public int slotIndex = -1;
 
     [Header("Cycle")]
